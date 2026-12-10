@@ -68,7 +68,7 @@ Both HTTP transports run, in order:
 
 1. authentication (`:auth`), or the HTTP rate limiter first with `before_auth: true`;
 2. the HTTP rate limiter (`:rate_limit`);
-3. the body parser, which reads at most `:max_body_bytes` (default `1_000_000`; a larger body is **413**, invalid JSON is **400**);
+3. the body parser, which reads at most `:max_body_bytes` (default `1_000_000`; a larger body is **413**, invalid JSON is **400**) and decodes it within `:max_parse_heap_size` words of heap (default `4_000_000`; a body that needs more is **413**);
 4. era classification (a modern request's `_meta` and `Mcp-*` headers, **400** on a mismatch);
 5. the message rate limiter (`:message_rate_limit`).
 
@@ -80,6 +80,8 @@ A request rejected by authentication or the HTTP rate limiter is answered before
  max_body_bytes: 256_000,
  rate_limit: [backend: MyApp.RateLimiter, before_auth: true]}
 ```
+
+`:max_body_bytes` bounds what is read, `:max_parse_heap_size` the memory that decoding it takes: dense JSON needs roughly 2 to 6 words of heap per byte. A body of up to a sixteenth of `:max_parse_heap_size` in bytes (250 000 by default) is decoded in the request process, outside the limit. The default is 4 words per byte of the default `:max_body_bytes`, so raise the two together, for example `max_body_bytes: 8_000_000, max_parse_heap_size: 48_000_000`. It is a positive integer or `:infinity`.
 
 Under Phoenix this order holds only if the transport runs before the endpoint's own `Plug.Parsers` (8 MB by default). Mounted with a router `forward`, the endpoint has already read and parsed the body before authentication, and `:max_body_bytes` has no effect. Forward the MCP path from a plug placed **above** `plug Plug.Parsers` in the endpoint instead; the README's "Phoenix Integration" shows one.
 

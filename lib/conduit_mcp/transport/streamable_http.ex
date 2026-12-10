@@ -91,6 +91,16 @@ defmodule ConduitMcp.Transport.StreamableHTTP do
     default), which has then read the body before authentication and makes
     this limit moot; forward from a plug above `plug Plug.Parsers` in the
     endpoint instead (see the README's "Phoenix Integration").
+  - `:max_parse_heap_size` — the heap, in words, that decoding one JSON body
+    may take (default: 4 000 000, which is 32 MB on a 64-bit system); a body
+    that needs more is answered 413, like one over `:max_body_bytes`. A body
+    of up to a sixteenth of it in bytes (250 000 by default) is decoded in
+    the request process, outside the limit. Dense JSON takes roughly 2 to 6
+    words per byte to decode, and the default is 4 per byte of the default
+    `:max_body_bytes`; raise the two together
+    (`max_body_bytes: 8_000_000, max_parse_heap_size: 48_000_000`). A
+    positive integer or `:infinity` (no limit), or `init/1` raises
+    `ArgumentError`. See `Plug.Parsers.JSON`.
   - `:message_rate_limit` — per-message rate limit configuration. See
     `ConduitMcp.Plugs.MessageRateLimit`.
   - `:keep_alive_interval` — milliseconds between `:\\r\\n` keep-alive

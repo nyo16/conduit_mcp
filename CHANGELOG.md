@@ -5,6 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.3] - 2026-12-10
+
+A security and dependency release: Plug 1.20.5 bounds the memory that
+decoding a request body takes, and both HTTP transports gain the option
+that tunes it.
+
+### Security
+
+- **`plug` floor raised to 1.20.5** (`~> 1.20 and >= 1.20.5`, was
+  `>= 1.20.4`). Both HTTP transports run `Plug.Parsers` on every POST, and
+  1.20.5 fixes CVE-2026-130409 there: decoding a JSON body is now bounded in
+  heap, not only in bytes (see `:max_parse_heap_size` below), and the query
+  string in its number of params (10 000). It also fixes CVE-2026-135639
+  (`Plug.Parsers.MULTIPART` does not limit the headers of a part); this
+  library parses only JSON, but a consumer's own multipart parser shares the
+  package.
+
+### Added
+
+- **`:max_parse_heap_size`** on `ConduitMcp.Transport.StreamableHTTP` and
+  `ConduitMcp.Transport.SSE`: the heap, in words, that decoding one JSON
+  request body may take; a body that needs more is answered 413. It is
+  Plug 1.20.5's `Plug.Parsers.JSON` option, passed through, with Plug's
+  default of 4 000 000 (32 MB on a 64-bit system). A positive integer or
+  `:infinity`; anything else raises `ArgumentError` at `init/1`.
+
+### Changed
+
+- **A body under `:max_body_bytes` can now be answered 413.** With Plug
+  1.20.5, a JSON body over 250 000 bytes (a sixteenth of
+  `:max_parse_heap_size`) is decoded in a process whose heap is limited to
+  `:max_parse_heap_size` words. Measured with the `JSON` decoder on OTP 29,
+  decoding takes about 2 to 3.5 words per byte for arrays of small objects
+  and up to 6 for arrays of bare numbers or short strings. At the defaults
+  (1 000 000 bytes, 4 000 000 words) a 1 MB array of small objects is still
+  accepted and a 1 MB array of bare numbers is not. A server that raised
+  `:max_body_bytes` should raise `:max_parse_heap_size` with it, for example
+  `max_body_bytes: 8_000_000, max_parse_heap_size: 48_000_000`.
+- **Dependencies updated** within their requirements: `plug` 1.20.5, `jsv`
+  0.28.3; dev and test: `yaml_elixir` 2.13.0 (reached through `mix_audit`;
+  bounds alias expansion, GHSA-598v-rvxm-fcp8).
+  - JSV 0.28.2 changes what `validate:` accepts on OTP 28 or later: in
+    `pattern` and `patternProperties`, `\d`, `\w` and `\b` match ASCII
+    characters only, as ECMA-262 requires (`"^\\d+$"` no longer accepts
+    `"٤٢"`). On OTP 27 they still match Unicode characters. A `pattern`
+    error now carries the pattern as the schema wrote it, not its
+    translation.
+
 ## [0.11.2] - 2026-11-23
 
 A security and dependency release. 0.11.1 was merged but never published to
@@ -1731,7 +1779,8 @@ None - This release is fully backward compatible.
 - Basic authentication
 - Phoenix integration example
 
-[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.3...HEAD
+[0.11.3]: https://github.com/nyo16/conduit_mcp/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/nyo16/conduit_mcp/compare/v0.11.0...v0.11.2
 [0.11.1]: https://github.com/nyo16/conduit_mcp/pull/23
 [0.11.0]: https://github.com/nyo16/conduit_mcp/compare/v0.10.1...v0.11.0

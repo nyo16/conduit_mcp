@@ -296,6 +296,14 @@ defmodule ConduitMcp.Transport.AuthIntegrationTest do
           end
         end
       end
+
+      test ":max_parse_heap_size must be a positive integer or :infinity" do
+        for bad <- [0, -1, "1", 1.5] do
+          assert_raise ArgumentError, ~r/:max_parse_heap_size/, fn ->
+            unquote(transport).init(server_module: TestServer, max_parse_heap_size: bad)
+          end
+        end
+      end
     end
   end
 

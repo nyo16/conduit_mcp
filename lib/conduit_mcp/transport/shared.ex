@@ -46,11 +46,12 @@ defmodule ConduitMcp.Transport.Shared do
 
   `init/1` resolves `:auth`, `:rate_limit` and `:message_rate_limit` into
   `{module, initialised_opts}` pairs, and builds the body parser's options
-  from `:max_body_bytes`, so `call/2` is `mod.call(conn, opts)` and no plug's
-  `init/1` runs per request. It also validates the shape of `:cors_origin`,
-  `:allowed_origins`, `:max_body_bytes` and `rate_limit: [before_auth: ...]`,
-  so a misconfiguration raises `ArgumentError` at boot rather than failing on
-  every request.
+  from `:max_body_bytes` and `:max_parse_heap_size`, so `call/2` is
+  `mod.call(conn, opts)` and no plug's `init/1` runs per request. It also
+  validates the shape of `:cors_origin`, `:allowed_origins`,
+  `:max_body_bytes`, `:max_parse_heap_size` and
+  `rate_limit: [before_auth: ...]`, so a misconfiguration raises
+  `ArgumentError` at boot rather than failing on every request.
   `ConduitMcp.Plugs.OAuth`'s `init/1` in particular is where an unusable OAuth
   configuration is reported as a configuration error rather than a 401.
 
@@ -414,7 +415,7 @@ defmodule ConduitMcp.Transport.Shared do
       rate_limit_plug: Keyword.get(opts, :rate_limit_plug),
       rate_limit_before_auth_plug: Keyword.get(opts, :rate_limit_before_auth_plug),
       message_rate_limit_plug: Keyword.get(opts, :message_rate_limit_plug),
-      body_parsers: body_parsers(Keyword.get(opts, :max_body_bytes, @default_max_body_bytes)),
+      body_parsers: body_parsers(opts),
       server_name: Keyword.get(opts, :server_name) || Keyword.get(endpoint_config, :name),
       server_version:
         Keyword.get(opts, :server_version) || Keyword.get(endpoint_config, :version),
@@ -431,12 +432,20 @@ defmodule ConduitMcp.Transport.Shared do
 
   # `Plug.Parsers`' options, built once. A tuple of atoms, integers and
   # MFAs, so it survives the `Macro.escape/1` that `Plug.Router.forward/2`
-  # applies to init options.
-  defp body_parsers(max) when is_integer(max) and max > 0,
-    do: Plug.Parsers.init(parsers: [:json], json_decoder: JSON, length: max)
+  # applies to init options. `:max_parse_heap_size` is passed only when set:
+  # its default and its validation are `Plug.Parsers.JSON`'s.
+  defp body_parsers(opts) do
+    case Keyword.get(opts, :max_body_bytes, @default_max_body_bytes) do
+      max when is_integer(max) and max > 0 ->
+        Plug.Parsers.init(
+          [parsers: [:json], json_decoder: JSON, length: max] ++
+            Keyword.take(opts, [:max_parse_heap_size])
+        )
 
-  defp body_parsers(max),
-    do: raise(ArgumentError, ":max_body_bytes must be a positive integer; got #{inspect(max)}")
+      max ->
+        raise ArgumentError, ":max_body_bytes must be a positive integer; got #{inspect(max)}"
+    end
+  end
 
   @stream_defaults [
     keep_alive_interval: 15_000,
@@ -535,7 +544,8 @@ defmodule ConduitMcp.Transport.Shared do
   @doc false
   # The `:parse_body` plug: `Plug.Parsers` with the options built at
   # `init/1`. Raises `Plug.Parsers.RequestTooLargeError` (413) over
-  # `:max_body_bytes` and `Plug.Parsers.ParseError` (400) on invalid JSON.
+  # `:max_body_bytes` or `:max_parse_heap_size`, and
+  # `Plug.Parsers.ParseError` (400) on invalid JSON.
   @spec parse_body(Plug.Conn.t()) :: Plug.Conn.t()
   def parse_body(conn), do: Plug.Parsers.call(conn, conn.private[:body_parsers])
 
