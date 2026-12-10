@@ -87,6 +87,25 @@ defmodule ConduitMcp.Transport.BodyLimitTest do
         assert_receive :handler_ran, 2_000
       end
 
+      # Plug decodes a body larger than a sixteenth of `:max_parse_heap_size`
+      # (in bytes) in a process whose heap is limited to that many words.
+      # 200 000 numbers are 400 kB of JSON and, decoded, a cons cell (two
+      # words) each: four times a 100 000-word heap.
+      test "a body that needs more than :max_parse_heap_size to decode is 413", %{key: test} do
+        port = start_server(unquote(transport), max_parse_heap_size: 100_000)
+
+        assert {413, _body} = post(port, unquote(path), dense_body(test, 200_000))
+        refute_received :handler_ran
+      end
+
+      test "the same body is handled under a larger :max_parse_heap_size", %{key: test} do
+        port = start_server(unquote(transport), max_parse_heap_size: 16_000_000)
+
+        assert {status, _body} = post(port, unquote(path), dense_body(test, 200_000))
+        assert status in [200, 202]
+        assert_receive :handler_ran, 2_000
+      end
+
       # Bandit reads an unread body to its end (up to 8 MB) before the next
       # request on a keep-alive connection. A request rejected before the body
       # is parsed must close the connection instead, or the rejection costs a
@@ -178,6 +197,20 @@ defmodule ConduitMcp.Transport.BodyLimitTest do
     body = envelope.(String.duplicate("a", size - overhead))
     ^size = byte_size(body)
     body
+  end
+
+  # A legacy `tools/call` carrying a list of `count` numbers: little JSON for
+  # the heap it decodes to.
+  defp dense_body(test, count) do
+    JSON.encode!(%{
+      "jsonrpc" => "2.0",
+      "id" => 1,
+      "method" => "tools/call",
+      "params" => %{
+        "name" => "record",
+        "arguments" => %{"test" => test, "pad" => List.duplicate(0, count)}
+      }
+    })
   end
 
   defp post(port, path, body) do

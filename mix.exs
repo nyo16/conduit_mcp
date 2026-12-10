@@ -1,7 +1,7 @@
 defmodule ConduitMcp.MixProject do
   use Mix.Project
 
-  @version "0.11.2"
+  @version "0.11.3"
   @source_url "https://github.com/nyo16/conduit_mcp"
 
   def project do
@@ -55,16 +55,19 @@ defmodule ConduitMcp.MixProject do
   defp deps do
     [
       # Core dependencies
-      # 1.20.4 is a security floor. `Plug.Parsers` runs before
-      # authentication and always decodes the query string, so an older plug
-      # hands unauthenticated callers CVE-2026-54892 (quadratic decoding of
-      # nested params, 1.19.0-1.19.2); 1.19.x and 1.20.0-1.20.2 also carry
-      # CVE-2026-56813 and CVE-2026-56814. 1.13.0-1.20.3 carry
-      # EEF-CVE-2026-120287 (`Plug.Parsers.MULTIPART` does not charge part and
-      # header framing to `:length`): this library parses only JSON, but the
-      # consumer's own parsers share the package. 1.20.4 is the first release
-      # clear of all of them.
-      {:plug, "~> 1.20 and >= 1.20.4"},
+      # 1.20.5 is a security floor. Both HTTP transports run `Plug.Parsers` on
+      # every POST, and through 1.20.4 it carries CVE-2026-130409: the JSON
+      # parser bounds a body's size but not the heap its decoding takes, and
+      # the query string decoder does not bound the number of params. Through
+      # 1.20.4 there is also CVE-2026-135639 (`Plug.Parsers.MULTIPART` does not
+      # limit the headers of a part): this library parses only JSON, but the
+      # consumer's own parsers share the package.
+      # Older advisories the floor also clears: CVE-2026-54892 (quadratic
+      # decoding of nested params, 1.19.0-1.19.2), CVE-2026-56813 and
+      # CVE-2026-56814 (1.19.x and 1.20.0-1.20.2), EEF-CVE-2026-120287
+      # (`Plug.Parsers.MULTIPART` does not charge part and header framing to
+      # `:length`, 1.13.0-1.20.3).
+      {:plug, "~> 1.20 and >= 1.20.5"},
       # Called directly (`Plug.Crypto.secure_compare/2`). 2.2.1 is a security
       # floor: earlier releases carry EEF-CVE-2026-105963 (a wrong-typed argument
       # puts the secret in the stack trace). This library only passes binaries,
