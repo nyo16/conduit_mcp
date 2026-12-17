@@ -1,7 +1,7 @@
 defmodule ConduitMcp.MixProject do
   use Mix.Project
 
-  @version "0.11.3"
+  @version "0.11.4"
   @source_url "https://github.com/nyo16/conduit_mcp"
 
   def project do
@@ -81,6 +81,14 @@ defmodule ConduitMcp.MixProject do
       # and SETTINGS), -114216 (chunk-extension request smuggling). 1.14.0 fixes
       # eleven; 1.14.1 is the first release clear of -116078.
       {:bandit, "~> 1.14 and >= 1.14.1"},
+      # Not used directly: bandit (and mint, below) declare it. Declared only to
+      # put a security floor under it: 1.1.0 carries EEF-CVE-2026-144493 (HPACK
+      # dynamic table entries keep whole socket reads alive), EEF-CVE-2026-139970
+      # (a peer's SETTINGS_HEADER_TABLE_SIZE grows the encoding table without
+      # bound) and EEF-CVE-2026-129527 (`:never_store` headers already in the
+      # table are encoded as indexed fields). All three reach Bandit's HTTP/2
+      # server before authentication.
+      {:hpax, "~> 1.1 and >= 1.1.1"},
       {:nimble_options, "1.1.1"},
 
       # Optional: Rate limiting (only needed if using ConduitMcp.Plugs.RateLimit)
@@ -106,11 +114,17 @@ defmodule ConduitMcp.MixProject do
       # `Req.Test` cannot model a streamed response.
       {:finch, "~> 0.21", optional: true},
       # Used directly by the OAuth client's pinned-address connection
-      # (`Mint.HTTP1`), and as Finch's stack. 1.11 is a security floor: 1.10.x
-      # carries EEF-CVE-2026-91043 (HIGH, HPACK-indexed cookies bypass
-      # `max_header_list_size`), EEF-CVE-2026-92103 and EEF-CVE-2026-94194.
+      # (`Mint.HTTP1`), and as Finch's stack. 1.12 is a security floor: 1.11.x
+      # carries EEF-CVE-2026-144982 (CRITICAL, the default `partial_chain`
+      # handler skips the hostname check when the trust store holds an
+      # end-entity certificate; the OAuth client and Streamable HTTP transport
+      # accept `cacerts:`/`cacertfile:` from the host), EEF-CVE-2026-140329
+      # (HIGH, HTTP/2 CONTINUATION fragments pin socket reads in memory),
+      # EEF-CVE-2026-134902 and EEF-CVE-2026-144881 (quadratic HTTP/1 response
+      # parsing in `Mint.HTTP1`), EEF-CVE-2026-143856 and EEF-CVE-2026-142018.
+      # It also clears 1.10.x's EEF-CVE-2026-91043, -92103 and -94194.
       # `optional: true` adds nothing for consumers without Finch.
-      {:mint, "~> 1.11", optional: true},
+      {:mint, "~> 1.12", optional: true},
 
       # Optional: JSON Schema 2020-12 validation for ConduitMcp.Client's opt-in
       # `validate:` option (tool arguments and structured results).
