@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.4] - 2026-12-17
+
+A security and dependency release: Mint 1.12 and hpax 1.1.1 fix nine
+advisories, one CRITICAL, on the client's TLS and HTTP paths and on Bandit's
+HTTP/2 server.
+
+### Security
+
+- **`mint` floor raised to 1.12** (`~> 1.12`, was `~> 1.11`; optional).
+  1.11.x carries EEF-CVE-2026-144982 (CRITICAL): with a trust store holding
+  an end-entity certificate, the default `partial_chain` handler accepted a
+  server holding that certificate's key for any hostname, and both the
+  Streamable HTTP client transport and the OAuth client take
+  `cacerts:`/`cacertfile:` from the host. It also fixes EEF-CVE-2026-140329
+  (HIGH, HTTP/2 `CONTINUATION` fragments pin socket reads in memory),
+  EEF-CVE-2026-134902 and EEF-CVE-2026-144881 (quadratic HTTP/1 response
+  parsing in `Mint.HTTP1`, which the OAuth client's pinned-address
+  connection uses), EEF-CVE-2026-143856 and EEF-CVE-2026-142018.
+- **`hpax` floor restored at 1.1.1** (`~> 1.1 and >= 1.1.1`, floor only;
+  reached through `bandit` and `mint`). 1.1.0 carries EEF-CVE-2026-144493
+  (dynamic table entries keep whole socket reads alive),
+  EEF-CVE-2026-139970 (a peer's `SETTINGS_HEADER_TABLE_SIZE` grows the
+  encoding table without bound) and EEF-CVE-2026-129527 (`:never_store`
+  headers already in the table are encoded as indexed fields), all
+  reachable on Bandit's HTTP/2 server before authentication.
+
+### Changed
+
+- **Mint 1.12 defaults** apply to client connections: a 30 s `send_timeout`
+  that closes the connection, no RFC 7540-blocklisted or CCM_8 cipher
+  suites, and a trust store holding only a non-self-signed end-entity
+  certificate no longer trusts that server (`unknown_ca`).
+- **Dependencies updated** within their requirements: `bandit` 1.16.0,
+  `hpax` 1.1.1, `mint` 1.12.1, `plug` 1.20.6, `websock` 0.5.4; dev and test:
+  `earmark_parser` 1.4.48, `sobelow` 0.20.0, `yaml_elixir` 2.13.1.
+  - Bandit 1.16 compresses gzip and deflate responses at zlib level 4 by
+    default (was 6) and raises the default HTTP/1 `max_header_length` from
+    10 000 to 32 768 bytes.
+
 ## [0.11.3] - 2026-12-10
 
 A security and dependency release: Plug 1.20.5 bounds the memory that
@@ -1779,7 +1818,8 @@ None - This release is fully backward compatible.
 - Basic authentication
 - Phoenix integration example
 
-[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.3...HEAD
+[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.4...HEAD
+[0.11.4]: https://github.com/nyo16/conduit_mcp/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/nyo16/conduit_mcp/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/nyo16/conduit_mcp/compare/v0.11.0...v0.11.2
 [0.11.1]: https://github.com/nyo16/conduit_mcp/pull/23
