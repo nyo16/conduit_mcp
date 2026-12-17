@@ -8,7 +8,6 @@ defmodule ConduitMcp.Handler.Prompts do
   alias ConduitMcp.Handler
   alias ConduitMcp.Handler.Common
   alias ConduitMcp.Handler.MRTR
-  alias ConduitMcp.Handler.Pipeline
 
   @doc """
   `prompts/list`.
@@ -51,9 +50,11 @@ defmodule ConduitMcp.Handler.Prompts do
         {:error, :insufficient_scope, required} ->
           Common.insufficient_scope_error(required)
 
+        # Already in wire form: `validate_prompt_args/3` returns string-keyed
+        # error maps.
         {:error, validation_errors} ->
           {:error, Errors.invalid_params(), "Argument validation failed",
-           %{"errors" => ConduitMcp.Validation.format_validation_errors(validation_errors)}}
+           %{"errors" => validation_errors}}
       end
 
     duration = System.monotonic_time() - start_time
@@ -62,7 +63,7 @@ defmodule ConduitMcp.Handler.Prompts do
       [:conduit_mcp, :prompt, :get],
       %{duration: duration},
       %{
-        prompt_name: Pipeline.telemetry_text(prompt_name),
+        prompt_name: ConduitMcp.Reflect.label(prompt_name),
         server_module: server_module,
         status: Common.status(result)
       }

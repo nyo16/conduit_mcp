@@ -292,7 +292,13 @@ defmodule ConduitMcp.Client.HubTest do
 
     test "per-server policy, hooks and trust override or extend the hub's", %{hub: hub} do
       test_pid = self()
-      hook = fn tag -> fn _call, _ctx -> send(test_pid, {:hook, tag}) && :cont end end
+
+      hook = fn tag ->
+        fn _call, _ctx ->
+          send(test_pid, {:hook, tag})
+          :cont
+        end
+      end
 
       start_hub(
         hub,

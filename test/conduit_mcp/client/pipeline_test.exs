@@ -361,7 +361,20 @@ defmodule ConduitMcp.Client.PipelineTest do
           {"raises", quote(do: fn _call, _ctx -> raise ArgumentError, "boom" end), :raise},
           {"throws", quote(do: fn _call, _ctx -> throw(:oops) end), :raise},
           {"calls exit(:kill)", quote(do: fn _call, _ctx -> exit(:kill) end), :exit},
-          {"is killed", quote(do: fn _call, _ctx -> Process.exit(self(), :kill) end), :exit},
+          # An exit signal a process sends itself need not land inside the
+          # call: on OTP 29 `Process.exit/2` returns first. Blocking afterwards
+          # makes the kill the only way out on every runtime; a hook that
+          # returns before it lands is the "returns garbage" row.
+          {"is killed",
+           quote(
+             do: fn _call, _ctx ->
+               Process.exit(self(), :kill)
+
+               receive do
+                 :never -> :ok
+               end
+             end
+           ), :exit},
           {"sleeps forever", quote(do: fn _call, _ctx -> Process.sleep(:infinity) end), :timeout},
           {"returns garbage", quote(do: fn _call, _ctx -> {:ok, :whatever} end), :bad_return},
           {"returns allow (HK-5)", quote(do: fn call, _ctx -> {:allow, call} end), :bad_return},

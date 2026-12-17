@@ -321,18 +321,33 @@ if Code.ensure_loaded?(PromEx) do
 
     This plugin is designed to minimize metric cardinality:
 
-    - ✅ LOW: `method` (limited set of MCP methods)
+    - ✅ LOW: `method` (the methods the library routes; any other string a
+      client sends is `"other"`, and a missing one is `"unknown"`)
     - ✅ LOW: `status` (only :ok or :error)
     - ✅ LOW: `strategy` (only 3 auth strategies)
-    - ✅ LOW: `tool_name` (user-defined but typically limited)
-    - ✅ LOW: `prompt_name` (user-defined but typically limited)
+    - ✅ LOW: `tool_name` and `prompt_name` (the names the server declares;
+      any other name a client sends is `"other"`, and a missing one is
+      `"unknown"`)
     - ❌ HIGH: `uri` is NOT included (unbounded)
     - ❌ HIGH: `server_module` is NOT included (not useful)
     - ❌ HIGH: the rate limit `key`, cancellation `request_id`, `scope` and
       `reason`, and subscription `filters`, are NOT included (unbounded,
       client-supplied, or a list)
 
-    All string values are normalized to prevent cardinality explosion.
+    `method`, `tool_name` and `prompt_name` are strings from the request body,
+    and their events fire for every request, including one that names nothing
+    the server has. A name is its own label only when something vouches for
+    it:
+
+    - a server with validation schemas (DSL, Endpoint and Component servers,
+      and a manual server that defines `__validation_schema_for_tool__/1` or
+      `__validation_schema_for_prompt__/1`) is asked whether it declares the
+      name;
+    - a manual server without them cannot be asked, so a name is a label only
+      on a call it answered with `status: :ok`. Its failed calls are all
+      counted under `"other"`.
+
+    Every string label is clamped to 200 characters.
     """
 
     use PromEx.Plugin
@@ -1041,18 +1056,25 @@ if Code.ensure_loaded?(PromEx) do
 
     defp extract_store_tag(%{store: store}), do: %{store: normalize_string(store)}
 
-    defp extract_method_tag(%{method: method}), do: %{method: normalize_string(method)}
+    defp extract_method_tag(%{method: method}), do: %{method: method_label(method)}
 
     defp extract_request_tags(%{method: method, status: status}) do
       %{
-        method: normalize_string(method),
+        method: method_label(method),
         status: status
       }
     end
 
-    defp extract_tool_tags(%{tool_name: tool_name, status: status}) do
+    defp extract_tool_tags(%{tool_name: tool_name, server_module: server, status: status}) do
       %{
-        tool_name: normalize_string(tool_name),
+        tool_name:
+          name_label(
+            tool_name,
+            server,
+            status,
+            :validation_schema_tool,
+            :__validation_schema_for_tool__
+          ),
         status: status
       }
     end
@@ -1063,9 +1085,16 @@ if Code.ensure_loaded?(PromEx) do
       }
     end
 
-    defp extract_prompt_tags(%{prompt_name: prompt_name, status: status}) do
+    defp extract_prompt_tags(%{prompt_name: prompt_name, server_module: server, status: status}) do
       %{
-        prompt_name: normalize_string(prompt_name),
+        prompt_name:
+          name_label(
+            prompt_name,
+            server,
+            status,
+            :validation_schema_prompt,
+            :__validation_schema_for_prompt__
+          ),
         status: status
       }
     end
@@ -1073,7 +1102,7 @@ if Code.ensure_loaded?(PromEx) do
     defp extract_message_rate_limit_tags(%{status: status, method: method}) do
       %{
         status: status,
-        method: normalize_string(method || "unknown")
+        method: method_label(method)
       }
     end
 
@@ -1084,8 +1113,45 @@ if Code.ensure_loaded?(PromEx) do
       }
     end
 
-    # Normalize strings to prevent cardinality explosion
-    defp normalize_string(value) when is_binary(value), do: value
+    # `method`, `tool_name` and `prompt_name` are strings from the request
+    # body, reported for every request, including one that names nothing the
+    # server has. Each distinct label value is a series a Prometheus reporter
+    # keeps for the life of the node, so a name is its own label only when the
+    # library or the server vouches for it, and every other name shares one.
+
+    defp method_label(method) when is_binary(method) do
+      if is_map_key(ConduitMcp.Handler.methods(), method), do: method, else: "other"
+    end
+
+    defp method_label(_method), do: "unknown"
+
+    defp name_label(name, server, status, capability, lookup) when is_binary(name) do
+      cond do
+        ConduitMcp.ServerMeta.has?(server, capability) ->
+          if declared?(server, lookup, name), do: name, else: "other"
+
+        # No schemas to ask. A name the server answered is one of its own; a
+        # failed call may name anything.
+        status == :ok ->
+          normalize_string(name)
+
+        true ->
+          "other"
+      end
+    end
+
+    defp name_label(_name, _server, _status, _capability, _lookup), do: "unknown"
+
+    defp declared?(server, lookup, name) do
+      apply(server, lookup, [name]) != nil
+    rescue
+      # A hand-written lookup need not have a clause for a name it does not
+      # know, and a raise here would detach the reporter from the event.
+      FunctionClauseError -> false
+    end
+
+    # A string label is bounded in length, whatever produced it.
+    defp normalize_string(value) when is_binary(value), do: ConduitMcp.Reflect.label(value)
     defp normalize_string(value) when is_atom(value), do: to_string(value)
     defp normalize_string(value), do: inspect(value)
   end

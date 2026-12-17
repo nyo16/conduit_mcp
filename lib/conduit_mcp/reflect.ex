@@ -80,6 +80,33 @@ defmodule ConduitMcp.Reflect do
     |> String.slice(0, max)
   end
 
+  @doc """
+  Bounds a client-supplied name that goes into telemetry metadata, where a
+  reporter may turn it into a metric label or a log field.
+
+  A binary of at most #{@default_max} bytes is returned as it is, so the
+  common case costs one size check. A longer one goes through `text/1`:
+  without that, a method or tool name as long as the body limit allows sits in
+  every reporter's label table. Anything that is not a binary is `nil`, the
+  documented metadata type being `String.t() | nil`.
+
+  ## Examples
+
+      iex> ConduitMcp.Reflect.label("tools/call")
+      "tools/call"
+
+      iex> ConduitMcp.Reflect.label(String.duplicate("a", 5_000)) |> String.length()
+      200
+
+      iex> ConduitMcp.Reflect.label(%{})
+      nil
+
+  """
+  @spec label(term()) :: String.t() | nil
+  def label(value) when is_binary(value) and byte_size(value) <= @default_max, do: value
+  def label(value) when is_binary(value), do: text(value)
+  def label(_value), do: nil
+
   # `to_string/1` raises for terms with no String.Chars implementation (maps,
   # tuples, PIDs) — exactly the shapes a hostile or buggy client sends. And a
   # binary that is not valid UTF-8 would make the `/u` regex below raise, which

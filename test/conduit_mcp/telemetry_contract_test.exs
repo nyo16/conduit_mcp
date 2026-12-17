@@ -150,6 +150,9 @@ defmodule ConduitMcp.TelemetryContractTest do
   end
 
   # The Ext.Tasks janitor's store, without touching the node's task table.
+  # The janitor's contract is `cleanup/1` alone, an optional callback of every
+  # store behaviour, so no behaviour is declared: it would demand five
+  # functions the janitor never calls.
   defmodule NullStore do
     def cleanup(_ttl), do: 0
   end

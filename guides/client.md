@@ -573,7 +573,7 @@ run one client per user, named like `{MyApp.GitHub, user_id}`.
 
 ```elixir
 # mix.exs
-{:finch, "~> 0.21"}
+{:finch, "~> 0.22"}
 ```
 
 ```elixir

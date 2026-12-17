@@ -64,8 +64,15 @@ defmodule ConduitMcp.Client.LoggerMetadataTest do
       fn _call, _ctx -> send(test, {:metadata, label, Logger.metadata()}) end
     end
 
-    pre_hook = fn call, ctx -> probe.(:hook).(call, ctx) && :cont end
-    on_ask = fn call, ctx -> probe.(:approver).(call, ctx) && {:allow, :once} end
+    pre_hook = fn call, ctx ->
+      probe.(:hook).(call, ctx)
+      :cont
+    end
+
+    on_ask = fn call, ctx ->
+      probe.(:approver).(call, ctx)
+      {:allow, :once}
+    end
 
     start_supervised!(
       {Client,

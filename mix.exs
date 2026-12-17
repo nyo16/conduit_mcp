@@ -1,7 +1,7 @@
 defmodule ConduitMcp.MixProject do
   use Mix.Project
 
-  @version "0.11.4"
+  @version "0.11.5"
   @source_url "https://github.com/nyo16/conduit_mcp"
 
   def project do
@@ -79,8 +79,10 @@ defmodule ConduitMcp.MixProject do
       # `Plug.Parsers`), -113436 (quadratic Content-Length parsing), -108525,
       # -108529, -109584, -110499, -111103 and -115269 (HTTP/2 flow control, HPACK
       # and SETTINGS), -114216 (chunk-extension request smuggling). 1.14.0 fixes
-      # eleven; 1.14.1 is the first release clear of -116078.
-      {:bandit, "~> 1.14 and >= 1.14.1"},
+      # eleven; 1.14.1 is the first release clear of -116078. 1.15.0 fixes
+      # GHSA-j9wq-h5xx-5qx5: a small HPACK-compressed trailer section costs
+      # large CPU and log volume, because 1.14.x logs the trailers' contents.
+      {:bandit, "~> 1.15"},
       # Not used directly: bandit (and mint, below) declare it. Declared only to
       # put a security floor under it: 1.1.0 carries EEF-CVE-2026-144493 (HPACK
       # dynamic table entries keep whole socket reads alive), EEF-CVE-2026-139970
@@ -89,7 +91,10 @@ defmodule ConduitMcp.MixProject do
       # table are encoded as indexed fields). All three reach Bandit's HTTP/2
       # server before authentication.
       {:hpax, "~> 1.1 and >= 1.1.1"},
-      {:nimble_options, "1.1.1"},
+      # Only the public API is used (`new!/1`, `validate/2`, `docs/1` and the
+      # documented fields of `NimbleOptions.ValidationError`), so any 1.x from
+      # 1.1 on fits. An exact pin would force every consumer onto one version.
+      {:nimble_options, "~> 1.1"},
 
       # Optional: Rate limiting (only needed if using ConduitMcp.Plugs.RateLimit)
       {:hammer, "~> 7.2", optional: true},
@@ -112,7 +117,10 @@ defmodule ConduitMcp.MixProject do
       # OAuth client). Used directly rather than through Req: Req's
       # `into: :self` blocks in a bare `receive` with no timeout, and
       # `Req.Test` cannot model a streamed response.
-      {:finch, "~> 0.21", optional: true},
+      # 0.22 is an API floor: the pinned-address pools behind
+      # `server_url_policy: :public_only` use `Finch.start_pool/3`,
+      # `Finch.Pool.new/2` and the `:pool_tag` request option, all added in 0.22.0.
+      {:finch, "~> 0.22", optional: true},
       # Used directly by the OAuth client's pinned-address connection
       # (`Mint.HTTP1`), and as Finch's stack. 1.12 is a security floor: 1.11.x
       # carries EEF-CVE-2026-144982 (CRITICAL, the default `partial_chain`
@@ -123,21 +131,29 @@ defmodule ConduitMcp.MixProject do
       # EEF-CVE-2026-134902 and EEF-CVE-2026-144881 (quadratic HTTP/1 response
       # parsing in `Mint.HTTP1`), EEF-CVE-2026-143856 and EEF-CVE-2026-142018.
       # It also clears 1.10.x's EEF-CVE-2026-91043, -92103 and -94194.
+      # 1.12.1 rather than 1.12.0: with the default trust store, 1.12.0 raises
+      # a `MatchError` on every HTTPS connection when the OS trust store holds
+      # an end-entity certificate (the macOS System keychain does).
       # `optional: true` adds nothing for consumers without Finch.
-      {:mint, "~> 1.12", optional: true},
+      {:mint, "~> 1.12 and >= 1.12.1", optional: true},
 
       # Optional: JSON Schema 2020-12 validation for ConduitMcp.Client's opt-in
       # `validate:` option (tool arguments and structured results).
       # 0.28.0 is a security floor: 0.26.0-0.26.1 carry EEF-CVE-2026-117680 (a
       # regex that exhausts its match budget counts as a non-match, so data can
       # skip `patternProperties` and `not`), and 0.28.0 is the first release
-      # that admits idna 8 (see `:idna` below).
+      # that admits idna 8.
+      #
+      # idna itself is deliberately not declared. jsv reaches it for the
+      # `idn-hostname` and `idn-email` formats, and idna before 8.0.0 carries
+      # EEF-CVE-2026-117678 (punycode labels are decoded before the 63-octet
+      # length check, so a long `xn--` label costs super-linear CPU). But Hex
+      # applies an optional dependency's requirement whenever the package is
+      # in the consumer's tree, jsv or not: `{:idna, "~> 8.0", optional: true}`
+      # made this library unresolvable next to hackney before 4.11 and Swoosh
+      # before 1.30, which hold idna below 8. The floor is enforced where the
+      # feature is switched on instead: `ConduitMcp.OptionalDeps.jsv!/0`.
       {:jsv, "~> 0.28", optional: true},
-      # Not used directly: jsv declares it. Declared only to put a security floor
-      # under it: 0.5.0-7.1.0 carry EEF-CVE-2026-117678 (punycode labels are
-      # decoded before the 63-octet length check, so a long `xn--` label costs
-      # super-linear CPU). `optional: true` adds nothing for consumers without jsv.
-      {:idna, "~> 8.0", optional: true},
 
       # Optional: OAuth 2.1 JWT validation (only needed if using :oauth auth strategy)
       {:joken, "~> 2.6", optional: true},

@@ -357,107 +357,40 @@ defmodule ConduitMcp.Validation.SchemaConverter do
   Takes a NimbleOptions.ValidationError and converts it to detailed
   error information suitable for MCP responses.
   """
-  def format_detailed_errors(%NimbleOptions.ValidationError{} = error, original_params) do
-    message = Exception.message(error)
+  def format_detailed_errors(%NimbleOptions.ValidationError{} = error, _original_params) do
+    case reason(error) do
+      {:ok, reason} ->
+        [%{parameter: parameter_path(error), value: nil, message: reason}]
 
-    # Try to parse the error message to extract parameter information
-    case parse_validation_error(message, original_params) do
-      {:ok, detailed_errors} ->
-        detailed_errors
-
-      {:error, _} ->
-        # Fallback to generic error
-        [
-          %{
-            parameter: nil,
-            value: nil,
-            message: message
-          }
-        ]
+      :error ->
+        [%{parameter: nil, value: nil, message: Exception.message(error)}]
     end
   end
 
-  # Private helper functions for error parsing
+  # The parameter comes from the error's `:key` and `:keys_path`, never from
+  # its text. NimbleOptions' message embeds the offending value verbatim via
+  # `inspect/1`, so a client-supplied string can contain anything a parser of
+  # that text would look for, and the rendered message's wording is not part of
+  # the library's contract. Only the reason is read from the text, as whatever
+  # follows a prefix built from the key: the prefix is the library's own, and
+  # anything after it may be the client's.
+  defp reason(%NimbleOptions.ValidationError{key: key, message: message})
+       when is_atom(key) and not is_nil(key) and is_binary(message) do
+    option = inspect(key) <> " option"
+    invalid = "invalid value for #{option}: "
 
-  # NimbleOptions' message embeds the offending value verbatim via `inspect/1`,
-  # so a client-supplied string can contain anything this parser looks for.
-  # Every pattern below is therefore anchored to the message's own structure:
-  # the reason is always the prefix, and the key path is always the suffix.
-  # Matching anywhere in the message let a client forge a wholly fabricated
-  # error (and suppress the real one) by sending its text as a parameter value.
-  defp parse_validation_error(message, original_params) do
     cond do
-      String.starts_with?(message, "required :") ->
-        parse_required_error(message, original_params)
-
-      String.starts_with?(message, "invalid value for :") ->
-        parse_invalid_value_error(message)
-
-      true ->
-        {:error, :unparseable}
+      String.starts_with?(message, "required #{option} not found") -> {:ok, "is required"}
+      String.starts_with?(message, invalid) -> {:ok, String.replace_prefix(message, invalid, "")}
+      true -> :error
     end
   end
 
-  defp parse_required_error(message, _original_params) do
-    # NimbleOptions format: "required :name option not found, received options: [...]"
-    case Regex.run(~r/^required :(\w+) option not found/, message) do
-      [_, field_name] ->
-        {:ok,
-         [
-           %{
-             parameter: qualify_with_key_path(field_name, message),
-             value: nil,
-             message: "is required"
-           }
-         ]}
+  defp reason(_error), do: :error
 
-      nil ->
-        {:error, :no_field_found}
-    end
-  end
-
-  # For a nested schema NimbleOptions appends the enclosing key path, e.g.
-  # `(in options [:bag, :inner])`. Fold it into the parameter name so a nested
-  # failure names the field the client actually sent (`bag.inner.city`) rather
-  # than an ambiguous bare `city`. Anchored to the end of the message: the
-  # genuine path is always last, so an unanchored match would prefer a forged
-  # one embedded in a client-supplied value.
-  defp qualify_with_key_path(field_name, message) do
-    case Regex.run(~r/\(in options \[([^\]]+)\]\)$/, message) do
-      [_, path] ->
-        path
-        |> String.split(",")
-        |> Enum.map_join(".", &String.trim_leading(String.trim(&1), ":"))
-        |> Kernel.<>("." <> field_name)
-
-      nil ->
-        field_name
-    end
-  end
-
-  # NimbleOptions format: "invalid value for :name option: expected string, got: 1"
-  # optionally followed by the key path. Anchored at the start for the same
-  # reason as above — the reason is structural, anything later in the message may
-  # be client-supplied.
-  defp parse_invalid_value_error(message) do
-    case Regex.run(~r/^invalid value for :(\w+) option: /, message) do
-      [prefix, field_name] ->
-        reason =
-          message
-          |> String.replace_prefix(prefix, "")
-          |> String.replace(~r/ \(in options \[[^\]]+\]\)$/, "")
-
-        {:ok,
-         [
-           %{
-             parameter: qualify_with_key_path(field_name, message),
-             value: nil,
-             message: reason
-           }
-         ]}
-
-      nil ->
-        {:error, :no_field_found}
-    end
+  # A nested failure names the field the client actually sent
+  # (`bag.inner.city`) rather than an ambiguous bare `city`.
+  defp parameter_path(%NimbleOptions.ValidationError{key: key, keys_path: keys_path}) do
+    Enum.map_join(keys_path ++ [key], ".", &to_string/1)
   end
 end

@@ -4,6 +4,38 @@ if Code.ensure_loaded?(PromEx) do
 
     alias ConduitMcp.PromEx
 
+    defmodule DeclaredServer do
+      use ConduitMcp.Server
+
+      tool "echo", "Echo" do
+        param(:message, :string, "Message")
+        handle(fn _conn, params -> text(params["message"] || "") end)
+      end
+
+      prompt "greet", "Greet" do
+        arg(:name, :string, "Name")
+        get(fn _conn, args -> [user("Hello #{args["name"]}")] end)
+      end
+    end
+
+    # No validation schemas, so the plugin cannot ask it what it declares.
+    defmodule ManualServer do
+      use ConduitMcp.Server, dsl: false
+    end
+
+    defp metrics_for(event) do
+      for group <- PromEx.event_metrics(otp_app: :test_app),
+          metric <- group.metrics,
+          metric.event_name == event,
+          do: metric
+    end
+
+    defp distinct_labels(event, tag, metadata_for) do
+      for metric <- metrics_for(event), n <- 1..1_000, uniq: true do
+        metric.tag_values.(metadata_for.("zzq-junk-#{n}"))[tag]
+      end
+    end
+
     describe "event_metrics/1" do
       test "returns list of event metric groups" do
         opts = [otp_app: :test_app]
@@ -253,18 +285,87 @@ if Code.ensure_loaded?(PromEx) do
     end
 
     describe "tag extraction" do
-      test "tag extraction functions are called successfully" do
-        # Tag extraction is tested indirectly through event_metrics
-        # The functions are private but used in tag_values callbacks
-        opts = [otp_app: :test_app]
-        metrics = PromEx.event_metrics(opts)
+      # `tag_values` runs inside the telemetry handler. If it needs a key an
+      # emission does not carry, it raises there and `:telemetry` detaches the
+      # reporter. So every metric must be satisfied by the keys its event
+      # always carries, as `ConduitMcp.Telemetry` documents them.
+      test "every metric gets its tags from the keys its event always carries" do
+        samples = %{
+          method: "tools/call",
+          tool_name: "echo",
+          prompt_name: "greet",
+          server_module: DeclaredServer,
+          status: :ok
+        }
 
-        # Verify all metrics have tag_values functions defined
-        Enum.each(metrics, fn event ->
-          Enum.each(event.metrics, fn metric ->
-            assert is_function(metric.tag_values, 1)
-          end)
-        end)
+        specs = Map.new(ConduitMcp.Telemetry.__event_specs__(), &{elem(&1, 0), elem(&1, 2)})
+
+        for group <- PromEx.event_metrics(otp_app: :test_app), metric <- group.metrics do
+          metadata = Map.new(Map.fetch!(specs, metric.event_name), &{&1, samples[&1] || :sample})
+          tags = metric.tag_values.(metadata)
+
+          assert metric.tags -- Map.keys(tags) == [], inspect(metric.name)
+        end
+      end
+
+      test "a routed method is its own label and anything else is one label" do
+        for event <- [
+              [:conduit_mcp, :request, :stop],
+              [:conduit_mcp, :message_rate_limit, :check]
+            ],
+            metric <- metrics_for(event) do
+          assert metric.tag_values.(%{method: "tools/call", status: :ok}).method == "tools/call"
+          assert metric.tag_values.(%{method: nil, status: :ok}).method == "unknown"
+        end
+
+        for event <- [
+              [:conduit_mcp, :request, :stop],
+              [:conduit_mcp, :message_rate_limit, :check]
+            ] do
+          assert distinct_labels(event, :method, &%{method: &1, status: :error}) == ["other"]
+        end
+      end
+
+      test "a declared tool or prompt is its own label and an undeclared one is not" do
+        for {event, key, declared} <- [
+              {[:conduit_mcp, :tool, :execute], :tool_name, "echo"},
+              {[:conduit_mcp, :prompt, :get], :prompt_name, "greet"}
+            ] do
+          metadata = &%{key => &1, server_module: DeclaredServer, status: :error}
+
+          for metric <- metrics_for(event) do
+            assert metric.tag_values.(metadata.(declared))[key] == declared
+            assert metric.tag_values.(metadata.(nil))[key] == "unknown"
+          end
+
+          # The server's catch-all answers an undeclared name, and it may even
+          # answer `:ok`; the name is the client's either way.
+          assert distinct_labels(event, key, metadata) == ["other"]
+          assert distinct_labels(event, key, &%{metadata.(&1) | status: :ok}) == ["other"]
+        end
+      end
+
+      test "a server that declares nothing labels only the names it answered" do
+        for {event, key} <- [
+              {[:conduit_mcp, :tool, :execute], :tool_name},
+              {[:conduit_mcp, :prompt, :get], :prompt_name}
+            ] do
+          metadata = &%{key => &1, server_module: ManualServer, status: :error}
+
+          assert distinct_labels(event, key, metadata) == ["other"]
+
+          for metric <- metrics_for(event) do
+            assert metric.tag_values.(%{metadata.("lookup") | status: :ok})[key] == "lookup"
+          end
+        end
+      end
+
+      test "a string label is clamped in length" do
+        [metric | _] = metrics_for([:conduit_mcp, :client, :request, :start])
+        long = String.duplicate("m", 10_000)
+
+        assert String.length(metric.tag_values.(%{method: long}).method) == 200
+        assert metric.tag_values.(%{method: "tools/list"}).method == "tools/list"
       end
     end
 

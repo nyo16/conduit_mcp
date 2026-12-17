@@ -1327,7 +1327,10 @@ defmodule ConduitMcp.DSLTest do
         image(Base.encode64("definitely not an image at all"))
       end
 
-      assert_raise ArgumentError, ~r/URL or base64/, fn -> image(42) end
+      # Not a literal: the type checker rejects a non-binary it can see at
+      # compile time.
+      not_binary = Process.get(:no_such_key, 42)
+      assert_raise ArgumentError, ~r/URL or base64/, fn -> image(not_binary) end
     end
   end
 

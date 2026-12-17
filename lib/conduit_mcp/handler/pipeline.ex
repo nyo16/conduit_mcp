@@ -40,7 +40,7 @@ defmodule ConduitMcp.Handler.Pipeline do
       [:conduit_mcp, :request, :stop],
       %{duration: duration},
       %{
-        method: telemetry_text(Map.get(request, "method")),
+        method: ConduitMcp.Reflect.label(Map.get(request, "method")),
         server_module: server_module,
         status: if(match?(%{"error" => _}, result), do: :error, else: :ok),
         era: ctx.era,

@@ -315,11 +315,26 @@ defmodule ConduitMcp.TasksTest do
 
   describe "list/2 against a store that ignores :owner and :limit" do
     defmodule UnscopedStore do
-      # Returns every row regardless of `:owner` and `:limit`.
+      # Returns every row regardless of `:owner` and `:limit`. Reached through
+      # the `:tasks_store` dispatch, so it is a whole `ConduitMcp.Tasks.Store`:
+      # with the behaviour declared, a `list/1` whose arity drifted from the
+      # callback fails the compile rather than the dispatch.
+      @behaviour ConduitMcp.Tasks.Store
+
+      @impl true
       def list(_opts) do
         for {id, owner} <- [a1: "alice", b1: "bob", a2: "alice", b2: "bob", a3: "alice"],
             do: %{"task_id" => Atom.to_string(id), "owner" => owner}
       end
+
+      @impl true
+      def create(_task_id, _metadata), do: {:error, :read_only}
+      @impl true
+      def get(_task_id), do: {:error, :not_found}
+      @impl true
+      def update(_task_id, _updates), do: {:error, :not_found}
+      @impl true
+      def delete(_task_id), do: :ok
     end
 
     setup do

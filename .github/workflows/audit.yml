@@ -37,3 +37,20 @@ jobs:
 
       - name: Check for vulnerable dependencies
         run: mix deps.audit
+
+  # The lock holds the newest versions, so the job above cannot see an
+  # advisory against a version that mix.exs still admits. This one audits
+  # (and tests) the lowest version of every runtime requirement.
+  floors:
+    name: Advisories against the dependency floors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+
+      - name: Audit and test on the lowest admitted versions
+        run: .github/scripts/floors_check.sh

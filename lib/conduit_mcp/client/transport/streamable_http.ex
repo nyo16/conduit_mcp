@@ -195,7 +195,7 @@ defmodule ConduitMcp.Client.Transport.StreamableHTTP do
   @moduledoc """
   A `ConduitMcp.Client.Transport` for the MCP Streamable HTTP transport, in
   both protocol eras. Needs the optional `:finch` dependency
-  (`{:finch, "~> 0.21"}`); without it the client raises
+  (`{:finch, "~> 0.22"}`); without it the client raises
   `ConduitMcp.OptionalDependencyError` when it starts.
 
       {ConduitMcp.Client,
