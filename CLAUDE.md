@@ -11,7 +11,7 @@ ConduitMCP is an Elixir library implementing the [Model Context Protocol (MCP)](
 ```bash
 mix deps.get              # Install dependencies
 mix compile               # Compile
-mix test                  # Run all tests (~2,450: 2,364 tests, 61 doctests, 40 properties; includes :integration and :stdio)
+mix test                  # Run all tests (~2,500: 2,407 tests, 64 doctests, 40 properties; includes :integration and :stdio)
 mix test test/conduit_mcp/dsl_test.exs           # Run a single test file
 mix test test/conduit_mcp/dsl_test.exs:42        # Run a specific test line
 mix format                # Format code
@@ -121,7 +121,7 @@ Tools can carry `_meta` metadata via the `meta/1` macro (generic map) or `ui/1` 
 - Tool params arrive as string-keyed maps; validation converts to atom keys internally then back to string keys
 - Resource URI templates use `{param}` syntax (e.g., `"user://{id}"`) — `ConduitMcp.DSL.extract_uri_params/2` handles matching
 - `ui://` scheme resources serve self-contained HTML for MCP Apps (e.g., `"ui://dashboard/app.html"`)
-- NimbleOptions version is pinned to exactly `1.1.1`
+- NimbleOptions is `~> 1.1`. Validation errors are read from `NimbleOptions.ValidationError`'s `:key` and `:keys_path`, never parsed out of its message text
 - **Secrets** travel as `%ConduitMcp.Client.Secret{}`: `inspect` prints `#Secret<redacted>`, there is no `String.Chars`, and JSON-encoding one **raises**. Call `Secret.expose/1` only at the wire.
 - Every stateful process that may hold secrets or credentials implements `format_status/1` and redacts them (connection, stdio port owner, `TokenStore.ETS`).
 - ETS owners stay create-and-idle `ConduitMcp.EtsOwner` with `:public` tables, with three documented `:protected` exceptions: the OAuth `TokenStore.ETS` (only its owner writes), the client's governance/grants owner (writes via `GenServer.call`), and the client cache (written only by its connection, read directly by callers).

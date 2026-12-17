@@ -5,6 +5,77 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.5] - 2026-12-17
+
+A security and packaging release. One request could cost a server seconds of
+CPU, and three dependency requirements were wrong for consumers: one too low
+for the code, one that broke resolution, one an exact pin.
+
+### Security
+
+- **Undeclared argument keys no longer cost quadratic time.** A `tools/call`
+  or `prompts/get` to any tool or prompt with a validation schema (every DSL,
+  Endpoint and Component one) converted each argument key with
+  `String.to_existing_atom/1` and a `rescue`, and each miss cost more than
+  the one before. One 891 KB request with 82 000 undeclared keys, under the
+  default `:max_body_bytes`, took 13 s of CPU and was answered with a 6 MB
+  error; on a transport without `:auth`, anyone could send it. Keys are now
+  looked up among the declared names, and 50 000 undeclared keys are rejected
+  in milliseconds.
+- **`bandit` floor raised to 1.15** (`~> 1.15`, was `~> 1.14 and >= 1.14.1`).
+  1.14.x carries GHSA-j9wq-h5xx-5qx5: a small HPACK-compressed HTTP/2 trailer
+  section costs large CPU and log volume. The lock was already on 1.16.0;
+  the requirement admitted the affected versions.
+- **`ConduitMcp.PromEx` labels are bounded.** `method`, `tool_name` and
+  `prompt_name` were the client's strings, so each distinct value a client
+  sent, routed or not, became a series the reporter kept until restart. A
+  method the library does not route is now `"other"`, and so is a tool or
+  prompt the server does not declare. A manual server without validation
+  schemas cannot be asked what it declares: for it, a name is a label only
+  on a call answered with `status: :ok`, and failed calls are counted under
+  `"other"`. A missing name is `"unknown"` (was `""` for requests).
+
+### Fixed
+
+- **`finch` requirement raised to `~> 0.22`** (was `~> 0.21`; optional).
+  `server_url_policy: :public_only` uses `Finch.start_pool/3`,
+  `Finch.Pool.new/2` and the `:pool_tag` request option, which Finch added in
+  0.22.0.
+- **`idna` is no longer declared.** `{:idna, "~> 8.0", optional: true}` was a
+  security floor under `jsv`, but Hex applies an optional requirement to
+  every consumer with the package in its tree: next to hackney before 4.11
+  or Swoosh before 1.30, which hold idna below 8, `mix deps.get` failed even
+  for a consumer that never used `validate:`. The floor is now checked where
+  the feature is enabled: a client configured with `validate:` raises
+  `ArgumentError` at start when the build's idna is older than 8.0.0
+  (EEF-CVE-2026-117678).
+- **`mint` floor raised to 1.12.1** (`~> 1.12 and >= 1.12.1`; optional).
+  With the default trust store, 1.12.0 raises `MatchError` on every HTTPS
+  connection when the OS trust store holds an end-entity certificate, as the
+  macOS System keychain does.
+- A hook that sends itself an exit signal and returns is reported as
+  `:bad_return` on OTP 29, where the signal no longer lands inside the call;
+  the documentation promised `:exit`. The call fails closed either way.
+
+### Changed
+
+- **Undeclared parameters are reported in a bounded error.** A validation
+  failure used to carry one error per undeclared key, each echoing the key's
+  value. Now the first 20 undeclared keys of an object are named, one
+  further entry counts the rest (`"9980 more unknown parameters"`, or
+  `"5 more unknown fields in object \"bag\""` for a nested object), and
+  `"value"` is `nil` for all of them. The messages of the named entries are
+  unchanged.
+- **`nimble_options` is `~> 1.1`** (was exactly `1.1.1`), so a consumer is no
+  longer forced onto one version. Validation errors are built from
+  `NimbleOptions.ValidationError`'s `:key` and `:keys_path` instead of its
+  message text; a parameter whose name is not a plain identifier now gets
+  its own `"parameter"` instead of `nil`.
+- **Telemetry:** `:method`, `:tool_name` and `:prompt_name` are clamped to
+  200 characters. They are still the client's strings, whether or not
+  anything routes or declares them.
+- **Dependencies updated** within their requirements: `nimble_options` 1.2.0.
+
 ## [0.11.4] - 2026-12-17
 
 A security and dependency release: Mint 1.12 and hpax 1.1.1 fix nine

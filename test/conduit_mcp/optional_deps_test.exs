@@ -87,8 +87,8 @@ defmodule ConduitMcp.OptionalDepsTest do
           OptionalDeps.finch!(ConduitMcp.Client.NoSuchHTTP)
         end
 
-      assert error.deps == [{:finch, "~> 0.21"}]
-      assert Exception.message(error) =~ ~s({:finch, "~> 0.21"})
+      assert error.deps == [{:finch, "~> 0.22"}]
+      assert Exception.message(error) =~ ~s({:finch, "~> 0.22"})
       assert Exception.message(error) =~ "Streamable HTTP client transport"
     end
   end
@@ -104,7 +104,7 @@ defmodule ConduitMcp.OptionalDepsTest do
       for {check, deps} <- [
             {&OptionalDeps.oauth_plug!/1,
              [{:joken, "~> 2.6"}, {:jose, "~> 1.11 and >= 1.11.13"}]},
-            {&OptionalDeps.oauth_client!/1, [{:finch, "~> 0.21"}]},
+            {&OptionalDeps.oauth_client!/1, [{:finch, "~> 0.22"}]},
             {&OptionalDeps.client_assertion!/1, [{:jose, "~> 1.11 and >= 1.11.13"}]}
           ] do
         error = assert_raise OptionalDependencyError, fn -> check.(ConduitMcp.NoSuchModule) end
@@ -126,6 +126,38 @@ defmodule ConduitMcp.OptionalDepsTest do
     test "the JSV schema validator is compiled in" do
       assert OptionalDeps.jsv_available?()
       assert OptionalDeps.jsv!() == ConduitMcp.Client.SchemaValidator.JSV
+    end
+
+    test "jsv!/1 raises naming :jsv when the module is absent" do
+      error =
+        assert_raise OptionalDependencyError, fn ->
+          OptionalDeps.jsv!(ConduitMcp.Client.SchemaValidator.NoSuchValidator)
+        end
+
+      assert error.deps == [{:jsv, "~> 0.28"}]
+    end
+
+    # idna is not declared in mix.exs (it would bind every consumer that has
+    # idna in its tree for another package), so `jsv!/0` is the floor.
+    test "the idna floor accepts 8.0.0 and later, as a charlist or a string" do
+      assert OptionalDeps.idna_floor!(~c"8.0.0") == :ok
+      assert OptionalDeps.idna_floor!("8.1.2") == :ok
+      assert OptionalDeps.idna_floor!(Application.spec(:idna, :vsn)) == :ok
+    end
+
+    test "the idna floor rejects an older idna, naming the option and the fix" do
+      for vsn <- [~c"6.1.1", ~c"7.1.0"] do
+        error = assert_raise ArgumentError, fn -> OptionalDeps.idna_floor!(vsn) end
+
+        assert error.message =~ ":validate"
+        assert error.message =~ "this build has idna #{vsn}"
+        assert error.message =~ ~s({:idna, "~> 8.0"})
+        assert error.message =~ "EEF-CVE-2026-117678"
+      end
+    end
+
+    test "the idna floor does not guess when the application is absent" do
+      assert OptionalDeps.idna_floor!(nil) == :ok
     end
 
     test "the error a missing :jsv raises names the dependency and the option" do

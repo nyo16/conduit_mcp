@@ -7,8 +7,12 @@ defmodule ConduitMcp.Client.Governance.Exec do
   # The callee's exceptions, throws and exits are caught inside the task and
   # reduced to a closed atom, so nothing it raised (which may quote tool
   # arguments or results) reaches a crash report, the caller or telemetry.
-  # A task that dies anyway (`Process.exit(self(), :kill)`) is `:exit`; one
-  # that misses the deadline is killed and is `:timeout`.
+  # A task that dies anyway is `:exit`; one that misses the deadline is killed
+  # and is `:timeout`. A callee that returns is judged on its value, even if
+  # it asked to die first: an exit signal a process sends itself
+  # (`Process.exit(self(), :kill)`) need not land inside the call, and on
+  # OTP 29 it does not, so such a callee returns `true` and the caller sees a
+  # value outside its contract.
   #
   # `async_nolink` tasks outlive their caller, so each task starts a small
   # unsupervised guard that monitors both and kills the task if the caller

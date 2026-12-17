@@ -31,8 +31,12 @@ defmodule ConduitMcp.Client.StructsTest do
       assert length(Error.kinds()) == 17
       assert :mrtr_round_limit in Error.kinds()
 
+      # Not a literal: the type checker knows the closed set and rejects a
+      # kind it can see at compile time.
+      unknown = Process.get(:no_such_key, :bogus)
+
       assert_raise ArgumentError, ~r/unknown ConduitMcp.Client.Error kind/, fn ->
-        Error.new(:bogus)
+        Error.new(unknown)
       end
     end
 

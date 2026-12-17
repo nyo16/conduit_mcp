@@ -149,7 +149,8 @@ defmodule ConduitMcp.Telemetry do
 
     * `:method` (String.t | nil) - The MCP method that was called
       (e.g., `"initialize"`, `"tools/list"`, `"tools/call"`); `nil` when the
-      request's `"method"` is missing or not a string
+      request's `"method"` is missing or not a string. It is the client's
+      string, whether or not anything routes it, clamped to 200 characters
     * `:server_module` (module) - The MCP server module handling the request
     * `:status` (:ok | :error) - Whether the request succeeded or failed
     * `:era` (:modern | :legacy) - The request's protocol era (see
@@ -192,7 +193,9 @@ defmodule ConduitMcp.Telemetry do
   **Metadata:**
 
     * `:tool_name` (String.t | nil) - Name of the tool that was executed;
-      `nil` when the client's `"name"` is missing or not a string
+      `nil` when the client's `"name"` is missing or not a string. It is the
+      client's string, whether or not the server has such a tool, clamped to
+      200 characters
     * `:server_module` (module) - The MCP server module
     * `:status` (:ok | :error) - Whether the tool executed successfully (an
       MRTR `input_required` round counts as `:ok`)
@@ -255,7 +258,9 @@ defmodule ConduitMcp.Telemetry do
   **Metadata:**
 
     * `:prompt_name` (String.t | nil) - Name of the prompt that was retrieved;
-      `nil` when the client's `"name"` is missing or not a string
+      `nil` when the client's `"name"` is missing or not a string. It is the
+      client's string, whether or not the server has such a prompt, clamped to
+      200 characters
     * `:server_module` (module) - The MCP server module
     * `:status` (:ok | :error) - Whether the prompt retrieval succeeded (an
       MRTR `input_required` round counts as `:ok`)
@@ -408,7 +413,8 @@ defmodule ConduitMcp.Telemetry do
 
     * `:key` (String.t) - The rate limit key (e.g., `"msg:user:123"` or `"msg:127.0.0.1"`)
     * `:status` (:allow | :deny) - Whether the message was allowed or denied
-    * `:method` (String.t | nil) - The MCP method being rate limited
+    * `:method` (String.t | nil) - The MCP method being rate limited (the
+      client's string, clamped to 200 characters)
     * `:count` (integer) - Current message count (only when status is :allow)
     * `:retry_after` (integer) - Seconds until the limit resets (only when status is :deny)
 

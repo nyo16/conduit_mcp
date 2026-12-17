@@ -57,7 +57,10 @@ defmodule ConduitMcp.Client.OAuth.TokensTest do
         assert Exception.message(Error.new(reason)) =~ Atom.to_string(reason)
       end
 
-      assert_raise ArgumentError, fn -> Error.new(:nope) end
+      # Not a literal: the type checker knows the closed set and rejects a
+      # reason it can see at compile time.
+      unknown = Process.get(:no_such_key, :nope)
+      assert_raise ArgumentError, fn -> Error.new(unknown) end
     end
 
     property "the message never renders data" do

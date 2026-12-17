@@ -387,6 +387,12 @@ the arguments or result.
 {:jsv, "~> 0.28"}
 ```
 
+Validation also needs `idna` 8.0.0 or later, which JSV uses for the
+`idn-hostname` and `idn-email` formats: earlier releases carry
+EEF-CVE-2026-117678. JSV admits idna 6 and 7, and another package in your
+tree can hold it there (hackney before 4.11, Swoosh before 1.30). A client
+configured with `validate:` then raises at start, naming the fix.
+
 ```elixir
 validate: [arguments: true, structured_content: true]
 ```

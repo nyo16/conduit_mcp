@@ -173,10 +173,12 @@ defmodule ConduitMcp.NestedObjectValidationTest do
       assert {:error, errors} =
                validate("strict", %{"bag" => %{"name" => "Alice", "zzq_not_an_atom_9f3" => 1}})
 
+      # The value is not echoed: the client has it, and it can be as large as
+      # the body limit allows.
       assert errors == [
                %{
                  "parameter" => "bag.zzq_not_an_atom_9f3",
-                 "value" => 1,
+                 "value" => nil,
                  "message" => "unknown field \"zzq_not_an_atom_9f3\" in object \"bag\""
                }
              ]
@@ -353,7 +355,7 @@ defmodule ConduitMcp.NestedObjectValidationTest do
 
       assert error["parameter"] == key
       assert error["message"] == ~s(unknown parameter "#{key}")
-      assert error["value"] == 1
+      assert error["value"] == nil
     end
 
     test "rejects an undeclared parameter whose name does intern, identically" do
@@ -445,9 +447,9 @@ defmodule ConduitMcp.NestedObjectValidationTest do
     # for. While `qualify_with_key_path/2` matched anywhere in the message and
     # took the *first* `(in options [...])`, this payload produced a wholly
     # fabricated `%{"parameter" => "admin.secrets.password", "message" => "is
-    # required"}` and suppressed the real type error. The parsers are now
-    # anchored: the reason is always the message prefix, the key path always the
-    # suffix.
+    # required"}` and suppressed the real type error. The parameter now comes
+    # from the error's `:key` and `:keys_path`, never from its text, and the
+    # reason is whatever follows a prefix built from that key.
     test "a value mimicking a NimbleOptions error cannot forge a parameter name" do
       forged = "required :password option not found (in options [:admin, :secrets])"
 
@@ -469,6 +471,33 @@ defmodule ConduitMcp.NestedObjectValidationTest do
       assert hd(errors)["message"] == "is required"
     end
 
+    defmodule OddNames do
+      use ConduitMcp.Server
+
+      tool "headers", "A parameter whose name is not an identifier" do
+        param(:"content-type", :string, "Content type", required: true)
+        handle(fn _conn, params -> text(params["content-type"]) end)
+      end
+    end
+
+    # NimbleOptions renders this key as `:"content-type"`. A parser of its
+    # message that expected `:\w+` found no field and reported `parameter: nil`.
+    test "a parameter whose name is not an identifier is still named" do
+      assert {:error, [missing]} = Validation.validate_tool_params(OddNames, "headers", %{})
+
+      assert missing == %{
+               "parameter" => "content-type",
+               "value" => nil,
+               "message" => "is required"
+             }
+
+      assert {:error, [wrong]} =
+               Validation.validate_tool_params(OddNames, "headers", %{"content-type" => 1})
+
+      assert wrong["parameter"] == "content-type"
+      assert wrong["message"] == "expected string, got: 1"
+    end
+
     # `declared_key/3` tolerates any key term, so the error builder must too.
     # Not reachable over JSON-RPC, where object keys are always strings, but
     # reachable through the public `validate_tool_params/3`.
@@ -476,7 +505,7 @@ defmodule ConduitMcp.NestedObjectValidationTest do
       assert {:error, [error]} = validate("strict", %{"bag" => %{%{a: 1} => 2}})
 
       assert error["message"] =~ "unknown field"
-      assert error["value"] == 2
+      assert error["value"] == nil
     end
   end
 

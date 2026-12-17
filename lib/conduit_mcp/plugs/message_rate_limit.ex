@@ -170,8 +170,9 @@ defmodule ConduitMcp.Plugs.MessageRateLimit do
        ) do
     key = key_func.(conn)
     # The client controls `method`: telemetry metadata promises
-    # `String.t() | nil`, so any other JSON shape is reported as nil.
-    method = if is_binary(body_params["method"]), do: body_params["method"]
+    # `String.t() | nil`, so any other JSON shape is reported as nil, and a
+    # string is bounded in length.
+    method = ConduitMcp.Reflect.label(body_params["method"])
     start_time = System.monotonic_time()
 
     case backend.hit(key, scale, limit) do

@@ -100,6 +100,17 @@ jobs:
           - os: ubuntu-latest
             elixir: "1.18.3"
             otp: "27.2"
+          # mix.exs claims `elixir: "~> 1.18"`. These entries run the suite on
+          # the toolchains consumers are on now; a difference between runtimes
+          # (an exit signal a process sends itself is asynchronous on OTP 29)
+          # is otherwise seen by users first. Lint, Dialyzer and the other
+          # jobs stay on the floor toolchain above.
+          - os: ubuntu-latest
+            elixir: "1.19.7"
+            otp: "28.5.0.10"
+          - os: ubuntu-latest
+            elixir: "1.20.5"
+            otp: "29.2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -126,8 +137,11 @@ jobs:
       # `elixir` servers) tests are part of this job. test_helper.exs excludes
       # nothing; the explicit includes keep them here if it ever does.
       # coveralls.json enforces the coverage floor (86 %).
+      # `--warnings-as-errors` covers the test files, which no other job
+      # compiles: a fake defined in a test that no longer matches its
+      # behaviour is a warning, and only this makes it fail.
       - name: Run tests with coverage
-        run: mix coveralls --include integration --include stdio
+        run: mix coveralls --warnings-as-errors --include integration --include stdio
         env:
           MIX_ENV: test
 
@@ -253,10 +267,28 @@ jobs:
         env:
           MIX_ENV: dev
 
+  floors:
+    name: Dependency floors (lowest admitted versions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+
+      # No cache: this job resolves and builds every runtime dependency at
+      # the lowest version mix.exs admits, where every other job uses the
+      # lock. It is what shows a requirement whose floor lacks a function the
+      # code calls, or carries an advisory.
+      - name: Audit and test on the lowest admitted versions
+        run: .github/scripts/floors_check.sh
+
   publish:
     name: Publish to Hex
     runs-on: ubuntu-latest
-    needs: [compile, format, credo, test, dialyzer, sobelow, audit, bare_consumer]
+    needs: [compile, format, credo, test, dialyzer, sobelow, audit, bare_consumer, floors]
     if: startsWith(github.ref, 'refs/tags/v')
     # HEX_API_KEY lives in the `hex-release` environment, not in repository
     # secrets, so only this job can read it. The environment admits `v*` tags

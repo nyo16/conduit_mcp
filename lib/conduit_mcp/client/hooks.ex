@@ -89,9 +89,10 @@ defmodule ConduitMcp.Client.Hooks do
   ## Failures (HK-1, HK-2)
 
   Every hook runs in a task under the client's `Task.Supervisor` with its
-  deadline, never in the connection process. A hook that raises, throws,
-  exits (even `exit(:kill)`), times out or returns anything outside its
-  contract:
+  deadline, never in the connection process. A hook that may refuse does so
+  by returning `{:deny, reason}`. One that raises, throws, exits (even
+  `exit(:kill)`), is killed, times out or returns anything outside its
+  contract fails closed, whichever of those the runtime reports:
 
     * pre-hook (and resource/prompt hook): fails the call with
       `{:error, %Error{kind: :hook, reason: {:hook_failed, hook_id, :raise |

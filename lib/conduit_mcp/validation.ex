@@ -41,7 +41,9 @@ defmodule ConduitMcp.Validation do
       schema, or when runtime validation is disabled.
     * `{:error, validation_errors}` — a **list** of error maps with string
       keys `"parameter"`, `"value"` and `"message"`, ready to place in a
-      JSON-RPC error's `data`.
+      JSON-RPC error's `data`. Undeclared parameters are reported without
+      their value, and only the first 20 of an object are named; one further
+      entry counts the rest.
     * `{:error, :tool_not_found}` — a bare **atom**: the server has validation
       schemas but none for this tool. Propagated rather than folded into the
       error list so the handler can answer "Unknown tool" instead of burying it
@@ -256,34 +258,34 @@ defmodule ConduitMcp.Validation do
   # Key normalisation
   #
   # NimbleOptions' nested `keys:` validation is atom-key-only, but JSON-RPC
-  # delivers string keys. Top-level keys keep the historical
-  # `String.to_existing_atom`-with-string-fallback behaviour; nested object keys
-  # are matched against the *declared* field names of that object instead.
+  # delivers string keys. At every depth a key is matched against the
+  # *declared* names of its object; an undeclared key stays the string the
+  # client sent.
   #
-  # Two reasons the nested pass is schema-driven rather than a blanket
-  # recursion. It never mints an atom from client input — unbounded atom
-  # creation is a memory-exhaustion DoS, and declared field names were already
-  # interned at compile time by the DSL. And it makes the key type deterministic:
-  # the old blanket recursion left a nested key an atom or a string depending on
-  # whether it happened to be interned already, which is what made object
-  # validation flaky rather than uniformly broken.
+  # Three reasons the pass is schema-driven. It never mints an atom from client
+  # input — unbounded atom creation is a memory-exhaustion DoS, and declared
+  # names were already interned at compile time by the DSL. It makes the key
+  # type deterministic: a blanket recursion left a key an atom or a string
+  # depending on whether it happened to be interned already, which is what made
+  # object validation flaky rather than uniformly broken. And it costs one map
+  # lookup per key. The top level used to try `String.to_existing_atom/1` and
+  # rescue the miss; inside `Map.new/2` each miss costs more than the one
+  # before, so a request with 82 000 undeclared keys — 891 KB, under the default
+  # body limit — took 13 s of CPU.
   defp normalize_params(params, schema) do
+    declared = declared_names(schema)
+
     Map.new(params, fn {key, value} ->
-      atom_key = existing_atom(key)
-      {atom_key, normalize_value(value, param_opts(schema, atom_key))}
+      name = declared_name(declared, key)
+      {name, normalize_value(value, param_opts(schema, name))}
     end)
   end
 
+  defp declared_name(declared, key) when is_binary(key), do: Map.get(declared, key, key)
+  defp declared_name(_declared, key), do: key
+
   defp param_opts(schema, key) when is_atom(key), do: Keyword.get(schema, key, [])
   defp param_opts(_schema, _key), do: []
-
-  defp existing_atom(key) when is_binary(key) do
-    String.to_existing_atom(key)
-  rescue
-    ArgumentError -> key
-  end
-
-  defp existing_atom(key), do: key
 
   # Only an object with a declared `keys:` schema is descended into; every other
   # value — open bags, arrays, scalars — passes through untouched.
@@ -482,20 +484,63 @@ defmodule ConduitMcp.Validation do
 
   defp nested_object_errors(_path, _value, _opts), do: []
 
+  # How many undeclared keys of one object are named. The client chooses how
+  # many it sends, so an error per key made the response several times the size
+  # of the request; the rest are counted. Their values are not echoed either:
+  # the client has them, and they can be as large as the body limit allows.
+  @max_unknown_key_errors 20
+
   defp unknown_key_errors(_path, _map, _nested_schema, true), do: []
 
   defp unknown_key_errors(path, map, nested_schema, false) do
     declared = declared_names(nested_schema)
 
-    for {key, value} <- map, declared_key(declared, nested_schema, key) == :error do
-      name = key_to_string(key)
+    case map_size(map) - declared_count(map, declared) do
+      0 ->
+        []
 
-      %{
-        parameter: join_path(path, name),
-        value: value,
-        message: unknown_key_message(name, path)
-      }
+      unknown ->
+        named =
+          map
+          |> Stream.reject(fn {key, _value} ->
+            declared_key(declared, nested_schema, key) != :error
+          end)
+          |> Enum.take(@max_unknown_key_errors)
+          |> Enum.map(fn {key, _value} ->
+            name = key_to_string(key)
+
+            %{
+              parameter: join_path(path, name),
+              value: nil,
+              message: unknown_key_message(name, path)
+            }
+          end)
+
+        named ++ uncounted_keys_error(path, unknown - length(named))
     end
+  end
+
+  # A declared name can be present as its string, as its atom, or (through the
+  # public API only) as both.
+  defp declared_count(map, declared) do
+    Enum.count(declared, fn {string, _atom} -> is_map_key(map, string) end) +
+      Enum.count(declared, fn {_string, atom} -> is_map_key(map, atom) end)
+  end
+
+  defp uncounted_keys_error(_path, 0), do: []
+
+  defp uncounted_keys_error(nil, count) do
+    [%{parameter: nil, value: nil, message: "#{count} more unknown parameters"}]
+  end
+
+  defp uncounted_keys_error(path, count) do
+    [
+      %{
+        parameter: path,
+        value: nil,
+        message: "#{count} more unknown fields in object #{inspect(path)}"
+      }
+    ]
   end
 
   defp unknown_key_message(name, nil), do: "unknown parameter #{inspect(name)}"

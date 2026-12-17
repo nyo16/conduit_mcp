@@ -122,11 +122,16 @@ defmodule ConduitMcp.Session.JanitorTest do
       # timing out), third succeeds. The call count lives in a public table
       # the test owns.
       @behaviour ConduitMcp.Session.Store
+      @impl true
       def create(_, _), do: :ok
+      @impl true
       def get(_), do: {:error, :not_found}
+      @impl true
       def delete(_), do: :ok
+      @impl true
       def update(_, _), do: :ok
 
+      @impl true
       def cleanup(_ttl) do
         case :ets.update_counter(__MODULE__, :calls, 1) do
           1 -> raise "store error carrying SECRET-c0nduit-janitor"

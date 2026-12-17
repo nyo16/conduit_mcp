@@ -9,7 +9,6 @@ defmodule ConduitMcp.Handler.Tools do
   alias ConduitMcp.Handler
   alias ConduitMcp.Handler.Common
   alias ConduitMcp.Handler.MRTR
-  alias ConduitMcp.Handler.Pipeline
 
   @doc """
   `tools/list`.
@@ -53,9 +52,11 @@ defmodule ConduitMcp.Handler.Tools do
         {:error, :insufficient_scope, required_scope} ->
           Common.insufficient_scope_error(required_scope)
 
+        # Already in wire form: `validate_tool_params/3` returns string-keyed
+        # error maps.
         {:error, validation_errors} ->
           {:error, Errors.invalid_params(), "Parameter validation failed",
-           %{"errors" => ConduitMcp.Validation.format_validation_errors(validation_errors)}}
+           %{"errors" => validation_errors}}
       end
 
     duration = System.monotonic_time() - start_time
@@ -64,7 +65,7 @@ defmodule ConduitMcp.Handler.Tools do
       [:conduit_mcp, :tool, :execute],
       %{duration: duration},
       %{
-        tool_name: Pipeline.telemetry_text(tool_name),
+        tool_name: ConduitMcp.Reflect.label(tool_name),
         server_module: server_module,
         status: Common.status(result)
       }
