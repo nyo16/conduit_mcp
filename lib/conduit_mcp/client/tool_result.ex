@@ -12,6 +12,9 @@ defmodule ConduitMcp.Client.ToolResult do
     * `is_error` - `true` when the server sent `isError: true` (or, for a
       synthetic result, when a post-call hook failed and the result was
       withheld; see `ConduitMcp.Client.Hooks`).
+    * `withheld` - `true` only for the synthetic result that replaces a
+      tool result after a post-call hook fails closed. Defaults to `false`,
+      even when the server reports `isError: true`.
     * `meta` - the result's `_meta`, or `%{}`.
     * `extra` - every other wire key (minus `resultType`), never atomized.
     * `provenance` - `nil`, or, for a result shaped for a model
@@ -23,12 +26,19 @@ defmodule ConduitMcp.Client.ToolResult do
 
   @known_keys ["content", "structuredContent", "isError", "_meta", "resultType"]
 
-  defstruct content: [], structured: nil, is_error: false, meta: %{}, extra: %{}, provenance: nil
+  defstruct content: [],
+            structured: nil,
+            is_error: false,
+            withheld: false,
+            meta: %{},
+            extra: %{},
+            provenance: nil
 
   @type t :: %__MODULE__{
           content: [map()],
           structured: term(),
           is_error: boolean(),
+          withheld: boolean(),
           meta: map(),
           extra: map(),
           provenance: %{server_id: String.t(), truncated: boolean(), flags: [atom()]} | nil

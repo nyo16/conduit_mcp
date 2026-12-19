@@ -100,8 +100,14 @@ defmodule ConduitMcp.Client.TaskRequestor do
   def created(client, view, era, raw, mode, opts) do
     with {:ok, task} <- Task.from_wire(view.server_id, era, raw) do
       case mode do
-        :return -> {:ok, task}
-        :await -> await(client, task, opts)
+        :return ->
+          {:ok, task}
+
+        :await ->
+          case await(client, task, opts) do
+            {:ok, _} = result -> result
+            {:error, error} -> {:error, %{error | phase: :task_result}}
+          end
       end
     end
   end

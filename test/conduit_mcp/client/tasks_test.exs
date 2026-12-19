@@ -303,6 +303,30 @@ defmodule ConduitMcp.Client.TasksTest do
       no_leaks(name, conn)
     end
 
+    test "a completed required task marks a tasks/result failure without changing the error",
+         %{name: name} do
+      conn = start_client(name, protocol: :legacy)
+      ready_legacy(name, conn, @server_caps)
+
+      call = Task.async(fn -> Client.call_tool(name, "long", %{}) end)
+      list_tools(conn)
+      {id, _, _} = expect_request(conn, "tools/call")
+      reply(conn, id, %{"task" => task("completed")})
+
+      {id, _, _} = expect_request(conn, "tasks/result")
+      reply_error(conn, id, -32_603, "Result unavailable")
+
+      assert {:error,
+              %Error{
+                phase: :task_result,
+                kind: :protocol,
+                reason: {:jsonrpc, -32_603},
+                data: %{"code" => -32_603, "message" => "Result unavailable"}
+              }} = Task.await(call)
+
+      no_leaks(name, conn)
+    end
+
     test "optional is augmented only with task:, forbidden and absent never",
          %{name: name} do
       conn = start_client(name, protocol: :legacy)

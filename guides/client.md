@@ -171,6 +171,16 @@ characters), a malformed definition, a repeated name, or (over HTTP) invalid
 `x-mcp-header` annotations. Each dropped tool logs a warning and emits
 `[:conduit_mcp, :client, :tool, :rejected]`.
 
+If silently picking the first definition is unsafe for a selected tool, use
+`ConduitMcp.Client.list_tools(:docs, require_unique: ["write"])`. A repeated
+`write` on that page returns a protocol error with reason `{:duplicate_tool, "write"}`.
+Check for repeats across pages when following `next_cursor`.
+
+A call that awaits an accepted task can fail while retrieving the outcome.
+An error with `phase: :task_result` does **not** mean the original tool was
+rejected. Likewise, `withheld: true` means a post-call hook withheld the
+result. Reconcile the action before attempting the same write again.
+
 ### Request options
 
 Every request function accepts these options:

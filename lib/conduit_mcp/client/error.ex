@@ -14,6 +14,9 @@ defmodule ConduitMcp.Client.Error do
     * `:data` - optional extra context (for example a JSON-RPC error's `data`,
       or the exception an input handler raised). It may hold server-supplied
       content, so `message/1` never renders it.
+    * `:phase` - `:task_result` when `call_tool/4` failed while awaiting a
+      task the server had already accepted, otherwise `nil`. Retrying the
+      tool call may repeat its effects.
 
   ## Kinds
 
@@ -84,9 +87,14 @@ defmodule ConduitMcp.Client.Error do
           | :message_too_large
           | :connection_down
 
-  @type t :: %__MODULE__{kind: kind(), reason: term(), data: term()}
+  @type t :: %__MODULE__{
+          kind: kind(),
+          reason: term(),
+          data: term(),
+          phase: :task_result | nil
+        }
 
-  defexception [:kind, :reason, :data]
+  defexception [:kind, :reason, :data, :phase]
 
   @doc "Every valid `:kind`, in documentation order."
   @spec kinds() :: [kind(), ...]
