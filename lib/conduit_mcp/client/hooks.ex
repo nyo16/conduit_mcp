@@ -98,9 +98,9 @@ defmodule ConduitMcp.Client.Hooks do
       `{:error, %Error{kind: :hook, reason: {:hook_failed, hook_id, :raise |
       :exit | :timeout | :bad_return}}}`; no request is sent;
     * post-hook: the result is **withheld**: the caller gets
-      `{:ok, %ToolResult{is_error: true}}` with a fixed text, and the raw
-      result is dropped without being logged. With `on_error: :ignore` the
-      hook is skipped instead;
+      `{:ok, %ToolResult{is_error: true, withheld: true}}` with a fixed text,
+      and the raw result is dropped without being logged. With
+      `on_error: :ignore` the hook is skipped instead;
     * failure hook: the original error is returned unchanged;
     * `:on_tools_listed` hook: the listing fails with a `:hook` error
       (rather than an empty list that looks like "no tools").
@@ -455,8 +455,13 @@ defmodule ConduitMcp.Client.Hooks do
   @doc false
   # The synthetic result a failed post-hook leaves in place of the real one.
   @spec withheld() :: ToolResult.t()
-  def withheld,
-    do: %ToolResult{content: [%{"type" => "text", "text" => @withheld}], is_error: true}
+  def withheld do
+    %ToolResult{
+      content: [%{"type" => "text", "text" => @withheld}],
+      is_error: true,
+      withheld: true
+    }
+  end
 
   @doc false
   # Failure hooks, in reverse onion order. A failing failure hook ends the

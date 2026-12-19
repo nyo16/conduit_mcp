@@ -553,7 +553,7 @@ defmodule ConduitMcp.Client.PipelineTest do
       {result, log} = with_log([level: :debug], fn -> Client.call_tool(name, "secret", %{}) end)
 
       assert_received {:server_called, "secret", _}
-      assert {:ok, %ToolResult{is_error: true} = withheld} = result
+      assert {:ok, %ToolResult{is_error: true, withheld: true} = withheld} = result
       assert text_of(withheld) =~ "withheld"
       refute inspect(result) =~ @secret
       refute log =~ @secret
@@ -592,7 +592,10 @@ defmodule ConduitMcp.Client.PipelineTest do
       end
 
       name = start(hooks: [post_tool_call: [{:all, post}]])
-      assert {:ok, %ToolResult{is_error: true}} = Client.call_tool(name, "explode", %{})
+
+      assert {:ok, %ToolResult{is_error: true, withheld: false}} =
+               Client.call_tool(name, "explode", %{})
+
       assert_received {:post_saw, true}
     end
   end

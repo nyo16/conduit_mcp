@@ -448,6 +448,11 @@ defmodule ConduitMcp.Client do
   `:cursor` for the next one. Tools that fail intake are left out (see
   "Listing and the cache" above); the page is never cached.
 
+  Pass `require_unique: ["write", "read"]` to fail this page with a
+  `:protocol` error whose reason is `{:duplicate_tool, name}` if any of
+  those names repeats. Other duplicates are dropped as usual. A caller
+  following cursors must also check for repeats across pages.
+
   On a governed client (see `call_tool/4`) the page holds only the tools
   the `:tools` filter shows (function patterns see `:assigns` and
   `:principal`), with a usable schema when `:validate` is on, after the
@@ -461,7 +466,9 @@ defmodule ConduitMcp.Client do
   def list_tools(client, opts \\ []) do
     {principal, opts} = Keyword.pop(opts, :principal)
 
-    with {:ok, %{tools: tools} = page} <- list_page(client, :tools, :tools, opts),
+    {unique, opts} = Keyword.pop(opts, :require_unique, [])
+
+    with {:ok, %{tools: tools} = page} <- list_page(client, :tools, :tools, opts, unique),
          {:ok, tools} <- present_tools(client, tools, opts, principal, false),
          do: {:ok, %{page | tools: tools}}
   end
@@ -1079,14 +1086,15 @@ defmodule ConduitMcp.Client do
   defp put_meta(params, nil), do: params
   defp put_meta(params, meta) when is_map(meta), do: Map.put(params, "_meta", meta)
 
-  defp list_page(client, kind, page_key, opts) do
+  defp list_page(client, kind, page_key, opts, unique \\ []) do
     {cursor, opts} = Keyword.pop(opts, :cursor)
     {meta, opts} = Keyword.pop(opts, :meta)
     opts = request_opts(opts)
     opts = if meta == nil, do: opts, else: Keyword.put(opts, :meta, meta)
 
     with {:ok, _pid, view} <- Request.lookup(client),
-         {:ok, page} <- Fetch.page(client, kind, cursor, opts, Fetch.context(client, view)) do
+         ctx = Map.put(Fetch.context(client, view), :require_unique, unique),
+         {:ok, page} <- Fetch.page(client, kind, cursor, opts, ctx) do
       {:ok, %{page_key => page.items, :next_cursor => page.next_cursor}}
     end
   end

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.6] - 2026-12-19
+
+### Added
+
+- `ConduitMcp.Client.list_tools/2` accepts `require_unique: ["name"]` to reject ambiguous definitions of selected tools on a page. The default still keeps the first definition.
+- Errors awaiting an accepted tool task carry `phase: :task_result`. Results withheld by a failing post-call hook carry `withheld: true`. Neither means the original tool was rejected.
+
 ## [0.11.5] - 2026-12-17
 
 A security and packaging release. One request could cost a server seconds of
@@ -1889,7 +1896,9 @@ None - This release is fully backward compatible.
 - Basic authentication
 - Phoenix integration example
 
-[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.4...HEAD
+[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.6...HEAD
+[0.11.6]: https://github.com/nyo16/conduit_mcp/compare/v0.11.5...v0.11.6
+[0.11.5]: https://github.com/nyo16/conduit_mcp/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/nyo16/conduit_mcp/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/nyo16/conduit_mcp/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/nyo16/conduit_mcp/compare/v0.11.0...v0.11.2

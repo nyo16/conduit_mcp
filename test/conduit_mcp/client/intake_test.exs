@@ -28,8 +28,8 @@ defmodule ConduitMcp.Client.IntakeTest do
     }
   end
 
-  defp list(name, conn, tools) do
-    task = Task.async(fn -> Client.list_tools(name) end)
+  defp list(name, conn, tools, opts \\ []) do
+    task = Task.async(fn -> Client.list_tools(name, opts) end)
     {id, _message, _opts} = expect_request(conn, "tools/list")
     reply(conn, id, %{"tools" => tools})
     Task.await(task)
@@ -94,6 +94,19 @@ defmodule ConduitMcp.Client.IntakeTest do
     assert_receive {@rejected, ^ref, _, %{reason: :invalid_definition, tool_name: "no_schema"}}
     assert_receive {@rejected, ^ref, _, %{reason: :invalid_name, tool_name: nil}}
     assert_receive {@rejected, ^ref, _, %{reason: :duplicate_name, tool_name: "a"}}
+  end
+
+  @tag :capture_log
+  test "a caller can require unambiguous definitions for selected names", %{name: name} do
+    conn = start_client(name)
+    ready_modern(name, conn)
+    tools = [tool("write"), tool("write", %{"type" => "object", "required" => ["id"]})]
+
+    assert {:error, %Client.Error{kind: :protocol, reason: {:duplicate_tool, "write"}}} =
+             list(name, conn, tools, require_unique: ["write"])
+
+    assert {:ok, %{tools: [%Tool{name: "write"}]}} =
+             list(name, conn, tools, require_unique: ["read"])
   end
 
   describe "x-mcp-header (HTTP only)" do

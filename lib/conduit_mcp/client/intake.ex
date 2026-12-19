@@ -2,7 +2,7 @@ defmodule ConduitMcp.Client.Intake do
   @moduledoc false
 
   # Turns one page of a list result into client structs. Tools are checked
-  # one by one and a bad one is dropped, never the whole page (PO-4, HT-12):
+  # one by one. By default a bad one is dropped, not the page (PO-4, HT-12):
   #
   #   * a name outside the spec charset (`[A-Za-z0-9_.-]`, 1-128) -
   #     `:invalid_name` (homoglyphs, zero-width and bidi characters, spaces,
@@ -32,7 +32,12 @@ defmodule ConduitMcp.Client.Intake do
   alias ConduitMcp.Reflect
 
   @type kind :: :tools | :prompts | :resources | :resource_templates
-  @type ctx :: %{server_id: String.t(), http?: boolean(), telemetry: Telemetry.base()}
+  @type ctx :: %{
+          optional(:require_unique) => [String.t()],
+          server_id: String.t(),
+          http?: boolean(),
+          telemetry: Telemetry.base()
+        }
 
   @doc """
   Decodes the `items` of one page. `seen` holds the tool names already kept
@@ -55,19 +60,26 @@ defmodule ConduitMcp.Client.Intake do
   def decode(:resource_templates, items, _ctx, seen), do: strict(items, seen, &raw_object/1)
 
   defp tools(items, ctx, seen) do
-    {kept, rejected, seen} =
-      Enum.reduce(items, {[], 0, seen}, fn raw, {kept, rejected, seen} ->
-        case check_tool(raw, ctx, seen) do
-          {:ok, tool} ->
-            {[tool | kept], rejected, MapSet.put(seen, tool.name)}
+    items
+    |> Enum.reduce_while({[], 0, seen}, fn raw, {kept, rejected, seen} ->
+      case check_tool(raw, ctx, seen) do
+        {:ok, tool} ->
+          {:cont, {[tool | kept], rejected, MapSet.put(seen, tool.name)}}
 
-          {:reject, name, reason} ->
-            report(ctx, name, reason)
-            {kept, rejected + 1, seen}
-        end
-      end)
+        {:reject, name, reason} ->
+          report(ctx, name, reason)
 
-    {:ok, Enum.reverse(kept), rejected, seen}
+          if reason == :duplicate_name and name in Map.get(ctx, :require_unique, []) do
+            {:halt, {:error, Error.new(:protocol, {:duplicate_tool, name})}}
+          else
+            {:cont, {kept, rejected + 1, seen}}
+          end
+      end
+    end)
+    |> case do
+      {:error, _} = error -> error
+      {kept, rejected, seen} -> {:ok, Enum.reverse(kept), rejected, seen}
+    end
   end
 
   defp check_tool(raw, ctx, seen) do
