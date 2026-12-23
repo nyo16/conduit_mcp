@@ -287,7 +287,7 @@ end
 
 ### Phoenix Integration
 
-A Phoenix endpoint runs its own `Plug.Parsers` (8 MB by default) before the router, so under a router `forward` every MCP request body is read before the transport authenticates it, and the transport's `:max_body_bytes` has no effect. Mount the transport in the endpoint instead, **above** `plug Plug.Parsers`, with a small plug that forwards the MCP path prefix and halts:
+A Phoenix endpoint runs its own `Plug.Parsers` (1 MB for JSON by default) before the router, so under a router `forward` every MCP request body is read before the transport authenticates it, and the transport's `:max_body_bytes` has no effect. Mount the transport in the endpoint instead, **above** `plug Plug.Parsers`, with a small plug that forwards the MCP path prefix and halts:
 
 ```elixir
 # lib/my_app_web/mcp_forward.ex

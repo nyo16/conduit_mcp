@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.7] - 2026-12-23
+
+### Security
+
+- Require Plug `~> 1.21` for [CVE-2026-155471](https://cna.erlef.org/cves/CVE-2026-155471.html).
+  Earlier versions could let other local users read temporary uploads. ConduitMCP
+  parses only JSON, but multipart and LiveView uploads in the host application
+  use the same Plug dependency.
+- Plug 1.21 lowers the default JSON body limit from 8 MB to 1 MB. This affects
+  Phoenix endpoints using the default parser settings. ConduitMCP's own
+  `:max_body_bytes` still defaults to 1 MB.
+
 ## [0.11.6] - 2026-12-19
 
 ### Added
@@ -1896,7 +1908,8 @@ None - This release is fully backward compatible.
 - Basic authentication
 - Phoenix integration example
 
-[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.6...HEAD
+[Unreleased]: https://github.com/nyo16/conduit_mcp/compare/v0.11.7...HEAD
+[0.11.7]: https://github.com/nyo16/conduit_mcp/compare/v0.11.6...v0.11.7
 [0.11.6]: https://github.com/nyo16/conduit_mcp/compare/v0.11.5...v0.11.6
 [0.11.5]: https://github.com/nyo16/conduit_mcp/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/nyo16/conduit_mcp/compare/v0.11.3...v0.11.4

@@ -1,7 +1,7 @@
 defmodule ConduitMcp.MixProject do
   use Mix.Project
 
-  @version "0.11.6"
+  @version "0.11.7"
   @source_url "https://github.com/nyo16/conduit_mcp"
 
   def project do
@@ -55,7 +55,10 @@ defmodule ConduitMcp.MixProject do
   defp deps do
     [
       # Core dependencies
-      # 1.20.5 is a security floor. Both HTTP transports run `Plug.Parsers` on
+      # 1.21.0 fixes CVE-2026-155471: other local users could read temporary
+      # uploads. Our transports parse only JSON, but a host application's
+      # multipart and LiveView uploads share the same `Plug.Upload`.
+      # Both HTTP transports run `Plug.Parsers` on
       # every POST, and through 1.20.4 it carries CVE-2026-130409: the JSON
       # parser bounds a body's size but not the heap its decoding takes, and
       # the query string decoder does not bound the number of params. Through
@@ -67,7 +70,7 @@ defmodule ConduitMcp.MixProject do
       # CVE-2026-56814 (1.19.x and 1.20.0-1.20.2), EEF-CVE-2026-120287
       # (`Plug.Parsers.MULTIPART` does not charge part and header framing to
       # `:length`, 1.13.0-1.20.3).
-      {:plug, "~> 1.20 and >= 1.20.5"},
+      {:plug, "~> 1.21"},
       # Called directly (`Plug.Crypto.secure_compare/2`). 2.2.1 is a security
       # floor: earlier releases carry EEF-CVE-2026-105963 (a wrong-typed argument
       # puts the secret in the stack trace). This library only passes binaries,
