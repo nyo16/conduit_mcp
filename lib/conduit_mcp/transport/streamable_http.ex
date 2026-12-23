@@ -87,10 +87,10 @@ defmodule ConduitMcp.Transport.StreamableHTTP do
     and `:rate_limit`, so a rejected request costs no body read (its response
     closes the connection instead of draining the body). Must be a
     positive integer, or `init/1` raises `ArgumentError`. Under Phoenix, a
-    router `forward` runs after the endpoint's own `Plug.Parsers` (8 MB by
-    default), which has then read the body before authentication and makes
-    this limit moot; forward from a plug above `plug Plug.Parsers` in the
-    endpoint instead (see the README's "Phoenix Integration").
+    router `forward` runs after the endpoint's own `Plug.Parsers` (1 MB for
+    JSON by default), which has then read the body before authentication and
+    makes this limit moot; forward from a plug above `plug Plug.Parsers` in
+    the endpoint instead (see the README's "Phoenix Integration").
   - `:max_parse_heap_size` — the heap, in words, that decoding one JSON body
     may take (default: 4 000 000, which is 32 MB on a 64-bit system); a body
     that needs more is answered 413, like one over `:max_body_bytes`. A body
